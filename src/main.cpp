@@ -504,7 +504,7 @@ $on_mod(Loaded) {
     printf(" [InputBuffer] v4.6 LOADED (Wave Spikes/Saws Trajectory Fix)\n");
     printf(" [InputBuffer] Starting Mode: STAGE 1 (2 All / 2 Wave)\n");
     printf(" [InputBuffer] Press F6 in-level to cycle: 2/2 -> 4/4 -> 8/8 -> 16/8 -> OFF\n");
-    printf(" [InputBuffer] Port to Geode 6/2.2091 by: NitroRMX (zDiscord: @n1tr0rmx_)\n");
+    printf(" [InputBuffer] Port to Geode 6/2.2091 by: @n1tr0rmx_ (Discord)\n");
     printf("============================================================\n");
 }
 
