@@ -6,6 +6,6 @@
     "version": "v1.0.3",
     "id": "ai.predictivebuffer",
     "name": "Predictive Input Buffer",
-    "developers": ["lilWC", "NitroRMX"],
+    "developers": ["lilWC", "n1tr0rmx_"],
     "description": "Trajectory-based 1-2 frame press and wave release input buffer."
 }
