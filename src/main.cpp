@@ -182,11 +182,7 @@ public:
             m_simulationDead = true;
             return true;
         }
-        // Real player died -> clear any pending buffer so respawn is 100% clean
-        m_waitTicks = -1;
-        m_queuedOpposite = false;
-        m_gameHolding = false;
-        m_rapidInputStreak = 0;
+        // A kill attempt can be blocked by NoClip. The caller resets input after an actual death.
         return false;
     }
 
