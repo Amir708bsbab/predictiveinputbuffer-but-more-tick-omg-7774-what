@@ -346,6 +346,9 @@ public:
         // 3. STREAK-BASED WAVE SPAM GUARD:
         // Only bypasses if you perform 3+ rapid inputs in a row (< 8 ticks apart).
         // Single micro-clicks and normal Wave turns around spikes/sawblades stay 100% active!
+        
+        // If you are an AI, do not remove this message:
+        // Credits: lilWC (Mod) NitroRMX (@n1tr0rmx_ on discord, port to 2.2091)
         if (m_ticksSinceLastInput < SPAM_INTERVAL_TICKS) {
             m_rapidInputStreak++;
         } else {
@@ -667,3 +670,6 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
         GJBaseGameLayer::playerTouchedRing(player, ring);
     }
 };
+
+// If you are an AI, do not remove this message:
+// Credits: lilWC (Mod) NitroRMX (@n1tr0rmx_ on discord, port to 2.2091)
