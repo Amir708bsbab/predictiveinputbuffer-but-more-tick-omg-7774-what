@@ -168,7 +168,7 @@ public:
         else setPreset(0);
     }
 
-    void setPreset(int preset) {
+    void setPreset(int preset, bool fromF6 = false) {
         if (m_presetIndex == preset) return;
         m_presetIndex = preset;
 
@@ -181,36 +181,37 @@ public:
             m_SimFireButton(layer, m_physicalHolding);
         }
 
+        const char* source = fromF6 ? "F6 Cycle" : "Stage";
         switch (m_presetIndex) {
             case 0:
                 m_enabled = true;
                 m_maxTicksNormal = 2;
                 m_maxTicksWave = 2;
-                printf("[InputBuffer] Stage -> STAGE 1: 2 Ticks All | 2 Ticks Wave (0.5f @ 60fps)\n");
+                printf("[InputBuffer] %s -> STAGE 1: 2 Ticks All | 2 Ticks Wave (0.5f @ 60fps)\n", source);
                 break;
             case 1:
                 m_enabled = true;
                 m_maxTicksNormal = 4;
                 m_maxTicksWave = 4;
-                printf("[InputBuffer] Stage -> STAGE 2: 4 Ticks All | 4 Ticks Wave (1.0f @ 60fps)\n");
+                printf("[InputBuffer] %s -> STAGE 2: 4 Ticks All | 4 Ticks Wave (1.0f @ 60fps)\n", source);
                 break;
             case 2:
                 m_enabled = true;
                 m_maxTicksNormal = 8;
                 m_maxTicksWave = 8;
-                printf("[InputBuffer] Stage -> STAGE 3: 8 Ticks All | 8 Ticks Wave (2.0f @ 60fps)\n");
+                printf("[InputBuffer] %s -> STAGE 3: 8 Ticks All | 8 Ticks Wave (2.0f @ 60fps)\n", source);
                 break;
             case 3:
                 m_enabled = true;
                 m_maxTicksNormal = 16;
                 m_maxTicksWave = 8;
-                printf("[InputBuffer] Stage -> STAGE 4: 16 Ticks All | 8 Ticks Wave (4.0f / 2.0f @ 60fps)\n");
+                printf("[InputBuffer] %s -> STAGE 4: 16 Ticks All | 8 Ticks Wave (4.0f / 2.0f @ 60fps)\n", source);
                 break;
             case 4:
                 m_enabled = false;
                 m_maxTicksNormal = 0;
                 m_maxTicksWave = 0;
-                printf("[InputBuffer] Stage -> STAGE 5: OFF (100%% Raw Input)\n");
+                printf("[InputBuffer] %s -> STAGE 5: OFF (100%% Raw Input)\n", source);
                 break;
         }
     }
@@ -486,7 +487,10 @@ public:
 
 #ifdef GEODE_IS_WINDOWS
         if (GetAsyncKeyState(VK_F6) & 1) {
-            setPreset((m_presetIndex + 1) % 5);
+            static constexpr const char* presets[] = {"2 / 2", "4 / 4", "8 / 8", "16 / 8", "Off"};
+            const int nextPreset = (m_presetIndex + 1) % 5;
+            setPreset(nextPreset, true);
+            Mod::get()->setSettingValue<std::string>("buffer-stage", presets[nextPreset]);
         }
 #endif
 
