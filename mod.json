@@ -4,26 +4,31 @@
         "win": "2.2091",
         "android": "2.2091"
     },
-    "version": "v1.0.5",
-    "id": "ai.predictivebuffer",
-    "name": "Predictive Input Buffer",
-    "description": "Trajectory-based 1-2 frame press and wave release input buffer.",
+    "version": "v2.0.0",
+    "id": "ai.predictivebuffer.frames",
+    "name": "Predictive Input Buffer (Frame Edition)",
+    "description": "Trajectory-based input buffer with 1-24 frame delay range.",
     "developers": [
         "lilWC",
-        "n1tr0rmx_"
+        "n1tr0rmx_",
+        "uhhh the person that made this repo that forked this to add more frames idk"
     ],
     "settings": {
-        "buffer-stage": {
-            "type": "string",
-            "name": "Buffer Ticks (Normal / Wave)",
-            "default": "2 / 2",
-            "one-of": [
-                "2 / 2",
-                "4 / 4",
-                "8 / 8",
-                "16 / 8",
-                "Off"
-            ]
+        "buffer-frames-normal": {
+            "type": "int",
+            "name": "Buffer Frames (Normal Modes)",
+            "description": "Maximum input delay in frames for non-wave modes (1-24, 0 = off).",
+            "default": 2,
+            "min": 0,
+            "max": 24
+        },
+        "buffer-frames-wave": {
+            "type": "int",
+            "name": "Buffer Frames (Wave Mode)",
+            "description": "Maximum input delay in frames for wave mode (1-24, 0 = off).",
+            "default": 2,
+            "min": 0,
+            "max": 24
         },
         "debug-overlay": {
             "type": "bool",
