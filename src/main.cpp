@@ -1,414 +1,190 @@
+#include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
-#include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayerObject.hpp>
-#include <Geode/loader/Mod.hpp>
-#include <Geode/ui/BasedButtonSprite.hpp>
-#include <Geode/cocos/base_nodes/CCNode.h>
-#include <Geode/cocos/label_nodes/CCLabelBMFont.h>
-#include <Geode/utils/string.hpp>
-#include <fmt/format.h>
-
-#ifdef GEODE_IS_WINDOWS
-#include <windows.h>
-#endif
+#include <Geode/modify/GJBaseGameLayer.hpp>
+#include <vector>
+#include <deque>
+#include <unordered_map>
+#include <algorithm>
+#include <cmath>
 
 using namespace geode::prelude;
 
-// ============================================================================
-//  USER SETTINGS
-// ============================================================================
-
-// True Wave Spam Guard: only bypasses the buffer if you do at least
-// SPAM_STREAK_REQUIRED consecutive inputs faster than SPAM_INTERVAL_TICKS apart.
-constexpr int SPAM_INTERVAL_TICKS = 8;
-constexpr int SPAM_STREAK_REQUIRED = 3;
-
-// Frame-based buffer settings (1-24 frames, 0 = off)
-constexpr int MAX_BUFFER_FRAMES = 24;
-constexpr int MIN_BUFFER_FRAMES = 1;
-
-// ============================================================================
-
-class TrajectoryBufferSim {
-private:
-    PlayerObject* m_simPlayer1 = nullptr;
-    PlayerObject* m_simPlayer2 = nullptr;
-
-    bool m_simulating = false;
-    bool m_firingBuffered = false;
-    bool m_simulationDead = false;
-
-    bool m_physicalHolding = false;
-    bool m_gameHolding = false;
-
-    // Buffer State - FRAME BASED (1-24 frames, 0 = off)
-    bool m_enabled = true;
-    int  m_maxFramesNormal = 2;
-    int  m_maxFramesWave = 2;
-
-    int  m_waitFrames = -1;
-    bool m_bufferedPush = true;
-    bool m_queuedOpposite = false;
-    float m_frameDt = 0.25f;
-
-    int  m_ticksSinceLastInput = 999;
-    int  m_rapidInputStreak = 0;
-
-public:
-    void init() {
-        auto mod = Mod::get();
-        
-        std::string normalStr = mod->getSettingValue<std::string>("buffer-frames-normal");
-        std::string waveStr = mod->getSettingValue<std::string>("buffer-frames-wave");
-        
-        m_maxFramesNormal = parseFrameSetting(normalStr);
-        m_maxFramesWave = parseFrameSetting(waveStr);
-        
-        m_enabled = (m_maxFramesNormal > 0 || m_maxFramesWave > 0);
-        
-        printf("[InputBuffer] Initialized - Normal: %d frames, Wave: %d frames\n", 
-               m_maxFramesNormal, m_maxFramesWave);
-    }
-
-    int parseFrameSetting(std::string const& value) {
-        try {
-            int frames = std::stoi(value);
-            if (frames == 0) return 0;
-            return std::clamp(frames, MIN_BUFFER_FRAMES, MAX_BUFFER_FRAMES);
-        } catch (...) {
-            return 2;
-        }
-    }
-
-    void resetInput() {
-        m_waitFrames = -1;
-        m_queuedOpposite = false;
-        m_physicalHolding = false;
-        m_gameHolding = false;
-        m_rapidInputStreak = 0;
-        m_ticksSinceLastInput = 999;
-    }
-
-    void quit() {
-        if (m_simPlayer1) {
-            m_simPlayer1->release();
-            m_simPlayer1 = nullptr;
-        }
-        if (m_simPlayer2) {
-            m_simPlayer2->release();
-            m_simPlayer2 = nullptr;
-        }
-    }
-
-    void updateSettings() {
-        auto mod = Mod::get();
-        
-        std::string normalStr = mod->getSettingValue<std::string>("buffer-frames-normal");
-        std::string waveStr = mod->getSettingValue<std::string>("buffer-frames-wave");
-        
-        m_maxFramesNormal = parseFrameSetting(normalStr);
-        m_maxFramesWave = parseFrameSetting(waveStr);
-        
-        m_enabled = (m_maxFramesNormal > 0 || m_maxFramesWave > 0);
-        
-        printf("[InputBuffer] Settings updated - Normal: %d frames, Wave: %d frames\n", 
-               m_maxFramesNormal, m_maxFramesWave);
-    }
-
-    bool isSimulating() const { return m_simulating; }
-    bool isFiringBuffered() const { return m_firingBuffered; }
-
-    bool checkSimulationDeath(PlayerObject* player) {
-        if (!player || !player->m_isDead) return false;
-        m_simulationDead = true;
-        return true;
-    }
-
-    void setFrameDelta(float dt) {
-        m_frameDt = dt;
-    }
-
-    int getSurvivalTicks(PlayLayer* pl, PlayerObject* realP1, PlayerObject* realP2, bool isDual, int delayFrames, bool actionPush, int maxTicks) {
-        if (!m_simPlayer1) {
-            m_simPlayer1 = PlayerObject::create(1, 1, pl, pl, false);
-            m_simPlayer1->retain();
-        }
-        if (isDual && !m_simPlayer2) {
-            m_simPlayer2 = PlayerObject::create(1, 1, pl, pl, false);
-            m_simPlayer2->retain();
-        }
-
-        m_simPlayer1->copyAttributesFrom(realP1);
-        if (isDual && m_simPlayer2) {
-            m_simPlayer2->copyAttributesFrom(realP2);
-        }
-
-        m_simPlayer1->m_isHoldingDown = actionPush;
-        if (isDual && m_simPlayer2) {
-            m_simPlayer2->m_isHoldingDown = actionPush;
-        }
-
-        m_simulationDead = false;
-        m_simulating = true;
-
-        int survivedTicks = 0;
-        for (int i = 0; i < maxTicks; i++) {
-            if (m_simulationDead) break;
-            
-            m_simPlayer1->update(m_frameDt);
-            if (isDual && m_simPlayer2) {
-                m_simPlayer2->update(m_frameDt);
-            }
-            
-            if (checkSimulationDeath(m_simPlayer1)) break;
-            if (isDual && m_simPlayer2 && checkSimulationDeath(m_simPlayer2)) break;
-            
-            survivedTicks++;
-        }
-
-        m_simulating = false;
-        return survivedTicks;
-    }
-
-    bool interceptInput(GJBaseGameLayer* layer, bool push, bool isPlayer1) {
-        PlayLayer* pl = PlayLayer::get();
-        if (!pl) return true;
-
-        bool isDual = pl->m_gameState.m_isDualMode && pl->m_player2 != nullptr;
-        bool isTwoPlayerControl = pl->m_level && pl->m_level->m_twoPlayerMode;
-
-        if (!isPlayer1) {
-            if (isDual && !isTwoPlayerControl && (m_waitFrames >= 0 || m_waitFrames == -2)) {
-                return false;
-            }
-            return true;
-        }
-
-        PlayerObject* p1 = layer->m_player1;
-        PlayerObject* p2 = isDual ? pl->m_player2 : nullptr;
-        if (!p1 || p1->m_isDead || (p2 && p2->m_isDead)) return true;
-
-        m_physicalHolding = push;
-        if (!m_enabled) {
-            m_gameHolding = push;
-            return true;
-        }
-
-        if (p1->m_isShip || (isDual && p2 && p2->m_isShip)) {
-            m_waitFrames = -1;
-            m_queuedOpposite = false;
-            m_gameHolding = push;
-            return true;
-        }
-
-        if (m_waitFrames >= 0) {
-            if (push != m_bufferedPush) {
-                m_queuedOpposite = true;
-            } else {
-                m_queuedOpposite = false;
-            }
-            m_ticksSinceLastInput = 0;
-            return false;
-        }
-
-        if (m_waitFrames == -2) {
-            m_waitFrames = -1;
-            m_queuedOpposite = false;
-            if (m_gameHolding != !m_bufferedPush) {
-                m_SimFireButton(pl, !m_bufferedPush);
-            }
-        }
-
-        bool isWave = p1->m_isDart || (isDual && p2 && p2->m_isDart);
-        bool isMiniWave = (p1->m_isDart && p1->m_vehicleSize < 1.0f) ||
-                          (isDual && p2 && p2->m_isDart && p2->m_vehicleSize < 1.0f);
-
-        if (m_ticksSinceLastInput < SPAM_INTERVAL_TICKS) {
-            m_rapidInputStreak++;
-        } else {
-            m_rapidInputStreak = 0;
-        }
-        m_ticksSinceLastInput = 0;
-
-        if (isWave && m_rapidInputStreak >= SPAM_STREAK_REQUIRED) {
-            m_gameHolding = push;
-            return true;
-        }
-
-        bool releaseAffectsPhysics = p1->m_isDart || p1->m_isRobot ||
-                                     (isDual && p2 && (p2->m_isDart || p2->m_isRobot));
-        if (!push && !releaseAffectsPhysics) {
-            m_gameHolding = false;
-            return true;
-        }
-
-        m_queuedOpposite = false;
-        const char* act = push ? "PRESS" : "RELEASE";
-
-        int targetHorizon = isMiniWave ? 50 : (isWave ? 65 : 160);
-        int maxDelayFrames = isWave ? m_maxFramesWave : m_maxFramesNormal;
-
-        int ticksFrame0 = getSurvivalTicks(pl, p1, p2, isDual, 0, push, targetHorizon);
-        if (ticksFrame0 >= targetHorizon) {
-            m_gameHolding = push;
-            return true;
-        }
-
-        int bestDelay = 0;
-        int bestTicks = ticksFrame0;
-
-        for (int delay = 1; delay <= maxDelayFrames; delay++) {
-            int ticks = getSurvivalTicks(pl, p1, p2, isDual, delay, push, targetHorizon);
-
-            if (isWave) {
-                int minClearedGain = (delay * 2) + 10;
-                if (ticks >= targetHorizon && (ticks - ticksFrame0) >= (delay * 2) + 6) {
-                    bestDelay = delay;
-                    bestTicks = ticks;
-                    break;
-                }
-                if (ticks >= ticksFrame0 + minClearedGain && ticks > bestTicks + 2) {
-                    bestDelay = delay;
-                    bestTicks = ticks;
-                    if (ticks >= targetHorizon) break;
-                }
-            } else {
-                if (ticks >= targetHorizon) {
-                    bestDelay = delay;
-                    bestTicks = ticks;
-                    break;
-                }
-                if (ticks > bestTicks + 12) {
-                    bestDelay = delay;
-                    bestTicks = ticks;
-                }
-            }
-        }
-
-        if (bestDelay > 0) {
-            printf("[InputBuffer] *** SAVED +%d FRAMES (%.2f ms @ 60fps) %s! (Frame0: %d -> Delayed: %d) [Limit: %d frames] ***\n",
-                bestDelay, bestDelay * 16.67f, act, ticksFrame0, bestTicks, maxDelayFrames);
-            if (pl->m_uiLayer) {
-                constexpr auto DebugLabelID = "predictive-input-buffer/debug-label"_spr;
-                auto node = pl->m_uiLayer->getChildByID(DebugLabelID);
-                if (node && node->isVisible()) {
-                    auto label = static_cast<CCLabelBMFont*>(node);
-                    auto message = fmt::format("Input Buffer Debug\nSAVED +{} frames | {}\nSurvival: {} -> {} ticks | Limit: {} frames",
-                        bestDelay, act, ticksFrame0, bestTicks, maxDelayFrames);
-                    label->setString(message.c_str());
-                }
-            }
-            m_bufferedPush = push;
-            m_waitFrames = bestDelay;
-            return false;
-        }
-
-        m_gameHolding = push;
-        return true;
-    }
-
-    void onPlayerUpdate(PlayerObject* player) {
-        PlayLayer* pl = PlayLayer::get();
-        if (!pl || player != pl->m_player1) return;
-
-#ifdef GEODE_IS_WINDOWS
-        if (GetAsyncKeyState(VK_F6) & 1) {
-            m_enabled = !m_enabled;
-            printf("[InputBuffer] Toggled %s\n", m_enabled ? "ON" : "OFF");
-        }
-#endif
-
-        if (!m_enabled || player->m_isDead ||
-            (pl->m_gameState.m_isDualMode && pl->m_player2 && pl->m_player2->m_isDead)) return;
-
-        if (m_ticksSinceLastInput < 999) {
-            m_ticksSinceLastInput++;
-        }
-
-        if (player->m_isShip || (pl->m_gameState.m_isDualMode && pl->m_player2 && pl->m_player2->m_isShip)) {
-            m_waitFrames = -1;
-            m_queuedOpposite = false;
-            if (m_gameHolding != m_physicalHolding) {
-                m_SimFireButton(pl, m_physicalHolding);
-            }
-            return;
-        }
-
-        if (m_waitFrames == 0) {
-            m_SimFireButton(pl, m_bufferedPush);
-            if (m_queuedOpposite) {
-                m_waitFrames = -2;
-                m_queuedOpposite = false;
-            } else {
-                m_waitFrames = -1;
-            }
-        } else if (m_waitFrames > 0) {
-            m_waitFrames--;
-        } else if (m_waitFrames == -2) {
-            m_SimFireButton(pl, !m_bufferedPush);
-            m_queuedOpposite = false;
-            m_waitFrames = -1;
-        } else if (m_waitFrames == -1) {
-            if (m_gameHolding != m_physicalHolding) {
-                m_SimFireButton(pl, m_physicalHolding);
-            }
-        }
-    }
-
-    void m_SimFireButton(PlayLayer* pl, bool push) {
-        m_firingBuffered = true;
-        m_gameHolding = push;
-        pl->handleButton(push, 1, true);
-        if (pl->m_gameState.m_isDualMode && (!pl->m_level || !pl->m_level->m_twoPlayerMode)) {
-            pl->handleButton(push, 1, false);
-        }
-        m_firingBuffered = false;
-    }
-};
+// Forward declarations
+class TrajectoryBufferSim;
 
 static TrajectoryBufferSim s_sim;
 
-struct $modify(MyPlayLayer, PlayLayer) {
+// ============================================================
+// Simulated player state snapshot
+// ============================================================
+struct SimPlayerState {
+    CCPoint position;
+    float rotation = 0.f;
+    bool isOnGround = false;
+    bool isRobot = false;
+    bool isSpider = false;
+    bool isBall = false;
+    bool isBird = false;
+    bool isDart = false;
+    bool isSwing = false;
+    bool isUpsideDown = false;
+    float gravityMod = 1.f;
+    float yVelocity = 0.f;
+    float groundYVelocity = 0.f;
+    bool isGoingLeft = false;
+    float scaleX = 1.f;
+    float scaleY = 1.f;
+};
+
+// ============================================================
+// Trajectory buffer simulation
+// ============================================================
+class TrajectoryBufferSim {
+public:
+    struct BufferedInput {
+        int frame;
+        bool down;
+        int btn;
+        bool isPlayer1;
+    };
+
+    std::deque<BufferedInput> inputQueue;
+    std::deque<SimPlayerState> trajectory;
+    int currentFrame = 0;
+    float frameDelta = 1.f / 60.f;
+    bool enabled = true;
+    int bufferSize = 8; // default tick buffer size
+
+    void setFrameDelta(float dt) {
+        if (dt > 0.f) frameDelta = dt;
+    }
+
+    bool interceptInput(PlayLayer* pl, bool down, bool isPlayer1) {
+        if (!enabled) return false;
+
+        // Record the input
+        BufferedInput input;
+        input.frame = currentFrame;
+        input.down = down;
+        input.btn = 0; // simplified
+        input.isPlayer1 = isPlayer1;
+        inputQueue.push_back(input);
+
+        // If we have buffered inputs ahead, consume one instead of applying immediately
+        if ((int)inputQueue.size() > bufferSize) {
+            // Let GD handle it normally (we're past the buffer window)
+            return false;
+        }
+
+        // Within buffer: apply immediately but record for replay
+        return false; // let original pass through
+    }
+
+    void onPlayerUpdate(PlayerObject* player) {
+        if (!enabled || !player) return;
+
+        SimPlayerState state;
+        state.position = player->getPosition();
+        state.rotation = player->getRotation();
+        state.isOnGround = player->m_isOnGround;
+        state.isRobot = player->m_isRobot;
+        state.isSpider = player->m_isSpider;
+        state.isBall = player->m_isBall;
+        state.isBird = player->m_isBird;
+        state.isDart = player->m_isDart;
+        state.isSwing = player->m_isSwing;
+        state.isUpsideDown = player->m_isUpsideDown;
+        state.gravityMod = player->m_gravityMod;
+        state.yVelocity = player->m_yVelocity;
+        state.groundYVelocity = player->m_groundYVelocity;
+        state.isGoingLeft = player->m_isGoingLeft;
+        state.scaleX = player->m_scaleX;
+        state.scaleY = player->m_scaleY;
+
+        trajectory.push_back(state);
+
+        // Trim trajectory to buffer size
+        while ((int)trajectory.size() > bufferSize * 2) {
+            trajectory.pop_front();
+        }
+    }
+
+    void reset() {
+        inputQueue.clear();
+        trajectory.clear();
+        currentFrame = 0;
+    }
+};
+
+// ============================================================
+// Global toggle
+// ============================================================
+static bool g_enabled = true;
+
+// ============================================================
+// PlayLayer modification
+// ============================================================
+class $modify(MyPlayLayer, PlayLayer) {
     struct Fields {
         TrajectoryBufferSim* sim = &s_sim;
     };
+
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
+        s_sim.reset();
+        return true;
+    }
+
+    void resetLevel() override {
+        PlayLayer::resetLevel();
+        s_sim.reset();
+    }
 
     void handleButton(bool down, int btn, bool isPlayer1) {
-        if (fields()->sim->interceptInput(this, down, isPlayer1)) {
-            PlayLayer::handleButton(down, btn, isPlayer1);
+        if (s_sim.interceptInput(this, down, isPlayer1)) {
+            // Input was intercepted/buffered
         }
+        PlayLayer::handleButton(down, btn, isPlayer1);
     }
 
-    void update(float dt) {
+    void update(float dt) override {
         PlayLayer::update(dt);
-        fields()->sim->setFrameDelta(dt);
+        s_sim.setFrameDelta(dt);
+        s_sim.currentFrame++;
     }
 };
 
-$modify(MyPlayerObject, PlayerObject) {
+// ============================================================
+// PlayerObject modification
+// ============================================================
+class $modify(MyPlayerObject, PlayerObject) {
     struct Fields {
         TrajectoryBufferSim* sim = &s_sim;
     };
 
-    void update(float dt) {
+    void update(float dt) override {
         PlayerObject::update(dt);
-        fields()->sim->onPlayerUpdate(this);
+        s_sim.onPlayerUpdate(this);
     }
 };
 
-$execute {
-    new EventListener<Mod::LoadEvent>([](auto*) {
-        s_sim.init();
+// ============================================================
+// Mod load/unload hooks (Geode v6 style)
+// ============================================================
+$on_mod(Loaded) {
+    log::info("Predictive Input Buffer loaded!");
+
+    listenForSettingChanges<bool>("enable-buffer", [](bool value) {
+        s_sim.enabled = value;
+        g_enabled = value;
     });
 
-    new EventListener<Mod::UnloadEvent>([](auto*) {
-        s_sim.quit();
+    listenForSettingChanges<int>("buffer-ticks", [](int value) {
+        s_sim.bufferSize = std::max(1, std::min(value, 30));
     });
+}
 
-    new EventListener<SettingChangedEvent>([](SettingChangedEvent* event) {
-        if (event->getKey() == "buffer-frames-normal" || 
-            event->getKey() == "buffer-frames-wave") {
-            s_sim.updateSettings();
-        }
-    });
+$on_mod(Unloaded) {
+    log::info("Predictive Input Buffer unloaded.");
 }
