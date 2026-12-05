@@ -35,6 +35,11 @@ In wave and robot, the mod can also delay when you let go. The buffer turns off 
 3. Move the `.geode` file to `Geometry Dash/geode/mods`.
 4. Open the game and look for **Predictive Input Buffer** in the Geode mod list.
 
+## Need help?
+
+Enter the discord by clicking this link:
+[Discord Server](https://discord.gg/yNrWyDvEkW )
+
 ## Credits
 
 - **lilWC** — Created the original mod.
