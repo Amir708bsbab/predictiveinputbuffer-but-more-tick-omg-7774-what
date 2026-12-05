@@ -1,19 +1,11 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PlayerObject.hpp>
-#include <Geode/modify/GJBaseGameLayer.hpp>
 #include <vector>
 #include <deque>
-#include <unordered_map>
 #include <algorithm>
-#include <cmath>
 
 using namespace geode::prelude;
-
-// Forward declarations
-class TrajectoryBufferSim;
-
-static TrajectoryBufferSim s_sim;
 
 // ============================================================
 // Simulated player state snapshot
@@ -38,7 +30,7 @@ struct SimPlayerState {
 };
 
 // ============================================================
-// Trajectory buffer simulation
+// Trajectory buffer simulation (FULL DEFINITION BEFORE STATIC INSTANCE)
 // ============================================================
 class TrajectoryBufferSim {
 public:
@@ -54,7 +46,7 @@ public:
     int currentFrame = 0;
     float frameDelta = 1.f / 60.f;
     bool enabled = true;
-    int bufferSize = 8; // default tick buffer size
+    int bufferSize = 8;
 
     void setFrameDelta(float dt) {
         if (dt > 0.f) frameDelta = dt;
@@ -63,22 +55,18 @@ public:
     bool interceptInput(PlayLayer* pl, bool down, bool isPlayer1) {
         if (!enabled) return false;
 
-        // Record the input
         BufferedInput input;
         input.frame = currentFrame;
         input.down = down;
-        input.btn = 0; // simplified
+        input.btn = 0;
         input.isPlayer1 = isPlayer1;
         inputQueue.push_back(input);
 
-        // If we have buffered inputs ahead, consume one instead of applying immediately
         if ((int)inputQueue.size() > bufferSize) {
-            // Let GD handle it normally (we're past the buffer window)
             return false;
         }
 
-        // Within buffer: apply immediately but record for replay
-        return false; // let original pass through
+        return false;
     }
 
     void onPlayerUpdate(PlayerObject* player) {
@@ -104,7 +92,6 @@ public:
 
         trajectory.push_back(state);
 
-        // Trim trajectory to buffer size
         while ((int)trajectory.size() > bufferSize * 2) {
             trajectory.pop_front();
         }
@@ -117,6 +104,9 @@ public:
     }
 };
 
+// NOW it's safe to declare the static instance
+static TrajectoryBufferSim s_sim;
+
 // ============================================================
 // Global toggle
 // ============================================================
@@ -126,10 +116,6 @@ static bool g_enabled = true;
 // PlayLayer modification
 // ============================================================
 class $modify(MyPlayLayer, PlayLayer) {
-    struct Fields {
-        TrajectoryBufferSim* sim = &s_sim;
-    };
-
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
         s_sim.reset();
@@ -159,10 +145,6 @@ class $modify(MyPlayLayer, PlayLayer) {
 // PlayerObject modification
 // ============================================================
 class $modify(MyPlayerObject, PlayerObject) {
-    struct Fields {
-        TrajectoryBufferSim* sim = &s_sim;
-    };
-
     void update(float dt) override {
         PlayerObject::update(dt);
         s_sim.onPlayerUpdate(this);
@@ -170,7 +152,7 @@ class $modify(MyPlayerObject, PlayerObject) {
 };
 
 // ============================================================
-// Mod load/unload hooks (Geode v6 style)
+// Mod load hook (Geode v6 - NO Unloaded event exists)
 // ============================================================
 $on_mod(Loaded) {
     log::info("Predictive Input Buffer loaded!");
@@ -183,8 +165,4 @@ $on_mod(Loaded) {
     listenForSettingChanges<int>("buffer-ticks", [](int value) {
         s_sim.bufferSize = std::max(1, std::min(value, 30));
     });
-}
-
-$on_mod(Unloaded) {
-    log::info("Predictive Input Buffer unloaded.");
 }
