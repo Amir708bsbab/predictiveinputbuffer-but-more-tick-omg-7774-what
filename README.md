@@ -22,25 +22,29 @@ On Windows, press **F6** during a level to cycle through the buffer stages.
 
 Release buffering applies to wave and robot. Ship bypasses the buffer. The console logs the selected stage and delayed inputs.
 
+## Mod settings (Android)
+
+Open **Geode → Predictive Input Buffer → Settings**. Use the arrows on **Buffer Ticks (Normal / Wave)** to choose 2 / 2 (default), 4 / 4, 8 / 8, 16 / 8, or Off. Turn on **In-game Debug Log** to see the most recent delayed input while playing.
+
+## Install
+
+Close Geometry Dash, extract `ai.predictivebuffer.geode` from the artifact ZIP, and place it in `Geometry Dash/geode/mods`. Launch the game and look for **Predictive Input Buffer** in Geode.
+
 ## Build with GitHub Actions
 
 1. Push the project files to the repository root, including `.github/workflows/build.yml`.
 2. Open **Actions** and choose **Build Predictive Input Buffer**. The workflow runs on push. You can also select **Run workflow** once the workflow is on the default branch.
 3. Open a successful run and download **predictive-input-buffer-win64** from **Artifacts**.
 
-## Install
+## Need help?
 
-Close Geometry Dash, extract `ai.predictivebuffer.geode` from the artifact ZIP, and place it in `Geometry Dash/geode/mods`. Launch the game and look for **Predictive Input Buffer** in Geode.
+Enter the discord by clicking this link:
+[Discord Server](https://discord.gg/yNrWyDvEkW )
 
 ## Credits
 
 - **lilWC** - Original mod
 - **@n1tr0rmx_** (Discord) - Port to Geometry Dash 2.2091, Geode 6.0.0 and Android version.
-
-
-## Mod settings
-
-Open **Geode → Predictive Input Buffer → Settings**. Use the arrows on **Buffer Ticks (Normal / Wave)** to choose 2 / 2 (default), 4 / 4, 8 / 8, 16 / 8, or Off. Turn on **In-game Debug Log** to see the most recent delayed input while playing.
 
 
 ## Android builds
