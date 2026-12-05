@@ -168,7 +168,7 @@ public:
         else setPreset(0);
     }
 
-    void setPreset(int preset, bool fromF6 = false) {
+    void setPreset(int preset) {
         if (m_presetIndex == preset) return;
         m_presetIndex = preset;
 
@@ -181,37 +181,36 @@ public:
             m_SimFireButton(layer, m_physicalHolding);
         }
 
-        const char* source = fromF6 ? "F6 Cycle" : "Stage";
         switch (m_presetIndex) {
             case 0:
                 m_enabled = true;
                 m_maxTicksNormal = 2;
                 m_maxTicksWave = 2;
-                printf("[InputBuffer] %s -> STAGE 1: 2 Ticks All | 2 Ticks Wave (0.5f @ 60fps)\n", source);
+                printf("[InputBuffer] F6 Cycle -> STAGE 1: 2 Ticks All | 2 Ticks Wave (0.5f @ 60fps)\n");
                 break;
             case 1:
                 m_enabled = true;
                 m_maxTicksNormal = 4;
                 m_maxTicksWave = 4;
-                printf("[InputBuffer] %s -> STAGE 2: 4 Ticks All | 4 Ticks Wave (1.0f @ 60fps)\n", source);
+                printf("[InputBuffer] F6 Cycle -> STAGE 2: 4 Ticks All | 4 Ticks Wave (1.0f @ 60fps)\n");
                 break;
             case 2:
                 m_enabled = true;
                 m_maxTicksNormal = 8;
                 m_maxTicksWave = 8;
-                printf("[InputBuffer] %s -> STAGE 3: 8 Ticks All | 8 Ticks Wave (2.0f @ 60fps)\n", source);
+                printf("[InputBuffer] F6 Cycle -> STAGE 3: 8 Ticks All | 8 Ticks Wave (2.0f @ 60fps)\n");
                 break;
             case 3:
                 m_enabled = true;
                 m_maxTicksNormal = 16;
                 m_maxTicksWave = 8;
-                printf("[InputBuffer] %s -> STAGE 4: 16 Ticks All | 8 Ticks Wave (4.0f / 2.0f @ 60fps)\n", source);
+                printf("[InputBuffer] F6 Cycle -> STAGE 4: 16 Ticks All | 8 Ticks Wave (4.0f / 2.0f @ 60fps)\n");
                 break;
             case 4:
                 m_enabled = false;
                 m_maxTicksNormal = 0;
                 m_maxTicksWave = 0;
-                printf("[InputBuffer] %s -> STAGE 5: OFF (100%% Raw Input)\n", source);
+                printf("[InputBuffer] F6 Cycle -> STAGE 5: OFF (100%% Raw Input)\n");
                 break;
         }
     }
@@ -489,7 +488,7 @@ public:
         if (GetAsyncKeyState(VK_F6) & 1) {
             static constexpr const char* presets[] = {"2 / 2", "4 / 4", "8 / 8", "16 / 8", "Off"};
             const int nextPreset = (m_presetIndex + 1) % 5;
-            setPreset(nextPreset, true);
+            setPreset(nextPreset);
             Mod::get()->setSettingValue<std::string>("buffer-stage", presets[nextPreset]);
         }
 #endif
