@@ -1,14 +1,35 @@
 {
     "geode": "6.0.0",
     "gd": {
-        "win": "2.2091"
+        "win": "2.2091",
+        "android": "2.2091"
     },
-    "version": "v1.0.4",
+    "version": "v1.0.5-beta.1",
     "id": "ai.predictivebuffer",
     "name": "Predictive Input Buffer",
     "description": "Trajectory-based 1-2 frame press and wave release input buffer.",
     "developers": [
         "lilWC",
         "n1tr0rmx_"
-    ]
+    ],
+    "settings": {
+        "buffer-stage": {
+            "type": "string",
+            "name": "Buffer Ticks (Normal / Wave)",
+            "default": "2 / 2",
+            "one-of": [
+                "2 / 2",
+                "4 / 4",
+                "8 / 8",
+                "16 / 8",
+                "Off"
+            ]
+        },
+        "debug-overlay": {
+            "type": "bool",
+            "name": "In-game Debug Log",
+            "description": "Show delayed inputs on screen while playing.",
+            "default": false
+        }
+    }
 }

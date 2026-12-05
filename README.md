@@ -1,16 +1,16 @@
 # Predictive Input Buffer
 
-This Geometry Dash mod helps when you press or let go a little too early. It checks what would happen if your input came a bit later. If waiting could help you avoid a crash, it delays that input.
+A Geometry Dash mod that helps with slightly early inputs. It compares your immediate trajectory with a few short delays and can postpone a press or release if the simulation predicts better survival.
 
 | Requirement | Version |
 | --- | --- |
 | Geometry Dash | 2.2091 |
 | Geode | 6.0.0 |
-| Platform | Windows x64 |
+| Platform | Windows x64, Android ARM32 and ARM64 |
 
 ## Controls
 
-Press **F6** while playing to switch between four buffer stages and **Off**. A higher stage lets the mod wait longer before sending an input.
+On Windows, press **F6** during a level to cycle through the buffer stages.
 
 | Stage | Max delay | Max delay in wave |
 | --- | ---: | ---: |
@@ -20,27 +20,29 @@ Press **F6** while playing to switch between four buffer stages and **Off**. A h
 | 4 | 16 ticks | 8 ticks |
 | Off | 0 ticks | 0 ticks |
 
-In wave and robot, the mod can also delay when you let go. The buffer turns off in ship mode. The console shows your current stage and tells you when an input was delayed.
+Release buffering applies to wave and robot. Ship bypasses the buffer. The console logs the selected stage and delayed inputs.
 
 ## Build with GitHub Actions
 
-1. Push the project files to the main folder of your GitHub repo. Include `.github/workflows/build.yml`.
-2. Open **Actions → Build Predictive Input Buffer**. The build starts when you push. You can also click **Run workflow** after the workflow file is on the default branch.
-3. When the build finishes successfully, open it and download **predictive-input-buffer-win64** under **Artifacts**.
+1. Push the project files to the repository root, including `.github/workflows/build.yml`.
+2. Open **Actions** and choose **Build Predictive Input Buffer**. The workflow runs on push. You can also select **Run workflow** once the workflow is on the default branch.
+3. Open a successful run and download **predictive-input-buffer-win64** from **Artifacts**.
 
 ## Install
 
-1. Close Geometry Dash.
-2. Open the downloaded ZIP and extract `ai.predictivebuffer.geode`.
-3. Move the `.geode` file to `Geometry Dash/geode/mods`.
-4. Open the game and look for **Predictive Input Buffer** in the Geode mod list.
-
-## Need help?
-
-Enter the discord by clicking this link:
-[Discord Server](https://discord.gg/yNrWyDvEkW )
+Close Geometry Dash, extract `ai.predictivebuffer.geode` from the artifact ZIP, and place it in `Geometry Dash/geode/mods`. Launch the game and look for **Predictive Input Buffer** in Geode.
 
 ## Credits
 
-- **lilWC** — Created the original mod.
-- **@n1tr0rmx_** (Discord) — Updated it for Geometry Dash 2.2091 and Geode 6.0.0.
+- **lilWC** - Original mod
+- **@n1tr0rmx_** (Discord) - Port to Geometry Dash 2.2091, Geode 6.0.0 and Android version.
+
+
+## Mod settings
+
+Open **Geode → Predictive Input Buffer → Settings**. Use the arrows on **Buffer Ticks (Normal / Wave)** to choose 2 / 2 (default), 4 / 4, 8 / 8, 16 / 8, or Off. Turn on **In-game Debug Log** to see the most recent delayed input while playing.
+
+
+## Android builds
+
+Download **predictive-input-buffer-Android64** or **predictive-input-buffer-Android32** from a successful Actions run. Pick the build that matches your Geometry Dash/Geode installation. Extract the `.geode` and install it through Geode.

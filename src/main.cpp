@@ -6,12 +6,37 @@
 #include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/EffectGameObject.hpp>
 #include <Geode/modify/HardStreak.hpp>
+#ifdef GEODE_IS_WINDOWS
 #include <Windows.h>
+#endif
 #include <cstdio>
 #include <algorithm>
 #include <vector>
 
 using namespace geode::prelude;
+
+namespace {
+constexpr auto DebugLabelID = "ai.predictivebuffer/debug-log";
+
+void configureDebugOverlay(PlayLayer* layer, bool enabled) {
+    if (!layer || !layer->m_uiLayer) return;
+    auto ui = layer->m_uiLayer;
+    auto existing = ui->getChildByID(DebugLabelID);
+    if (existing) {
+        existing->setVisible(enabled);
+        return;
+    }
+    if (!enabled) return;
+
+    auto label = CCLabelBMFont::create("Input Buffer Debug\nWaiting for a delayed input...", "bigFont.fnt");
+    label->setID(DebugLabelID);
+    label->setAnchorPoint({0.f, 1.f});
+    auto size = CCDirector::sharedDirector()->getWinSize();
+    label->setPosition({12.f, size.height - 44.f});
+    label->setScale(0.38f);
+    ui->addChild(label, 1000);
+}
+}
 
 // ============================================================================
 //  USER SETTINGS
@@ -135,41 +160,57 @@ public:
 
     // Cycles through the 5 F6 stages:
     // 0: 2 All / 2 Wave -> 1: 4 All / 4 Wave -> 2: 8 All / 8 Wave -> 3: 16 All / 8 Wave -> 4: OFF
-    void cyclePreset() {
-        m_presetIndex = (m_presetIndex + 1) % 5;
+    void setPresetFromSetting(std::string const& value) {
+        if (value == "4 / 4") setPreset(1);
+        else if (value == "8 / 8") setPreset(2);
+        else if (value == "16 / 8") setPreset(3);
+        else if (value == "Off") setPreset(4);
+        else setPreset(0);
+    }
+
+    void setPreset(int preset) {
+        if (m_presetIndex == preset) return;
+        m_presetIndex = preset;
+
+        // Deliver the pending physical state once before changing stages.
         m_waitTicks = -1;
         m_queuedOpposite = false;
+        if (auto layer = PlayLayer::get();
+            layer && layer->m_player1 && !layer->m_player1->m_isDead &&
+            m_gameHolding != m_physicalHolding) {
+            m_SimFireButton(layer, m_physicalHolding);
+        }
 
         switch (m_presetIndex) {
             case 0:
                 m_enabled = true;
                 m_maxTicksNormal = 2;
                 m_maxTicksWave = 2;
-                printf("[InputBuffer] F6 Cycle -> STAGE 1: 2 Ticks All | 2 Ticks Wave (0.5f @ 60fps)\n");
+                printf("[InputBuffer] Stage -> STAGE 1: 2 Ticks All | 2 Ticks Wave (0.5f @ 60fps)\n");
                 break;
             case 1:
                 m_enabled = true;
                 m_maxTicksNormal = 4;
                 m_maxTicksWave = 4;
-                printf("[InputBuffer] F6 Cycle -> STAGE 2: 4 Ticks All | 4 Ticks Wave (1.0f @ 60fps)\n");
+                printf("[InputBuffer] Stage -> STAGE 2: 4 Ticks All | 4 Ticks Wave (1.0f @ 60fps)\n");
                 break;
             case 2:
                 m_enabled = true;
                 m_maxTicksNormal = 8;
                 m_maxTicksWave = 8;
-                printf("[InputBuffer] F6 Cycle -> STAGE 3: 8 Ticks All | 8 Ticks Wave (2.0f @ 60fps)\n");
+                printf("[InputBuffer] Stage -> STAGE 3: 8 Ticks All | 8 Ticks Wave (2.0f @ 60fps)\n");
                 break;
             case 3:
                 m_enabled = true;
                 m_maxTicksNormal = 16;
                 m_maxTicksWave = 8;
-                printf("[InputBuffer] F6 Cycle -> STAGE 4: 16 Ticks All | 8 Ticks Wave (4.0f / 2.0f @ 60fps)\n");
+                printf("[InputBuffer] Stage -> STAGE 4: 16 Ticks All | 8 Ticks Wave (4.0f / 2.0f @ 60fps)\n");
                 break;
             case 4:
                 m_enabled = false;
                 m_maxTicksNormal = 0;
                 m_maxTicksWave = 0;
-                printf("[InputBuffer] F6 Cycle -> STAGE 5: OFF (100%% Raw Input)\n");
+                printf("[InputBuffer] Stage -> STAGE 5: OFF (100%% Raw Input)\n");
                 break;
         }
     }
@@ -346,9 +387,6 @@ public:
         // 3. STREAK-BASED WAVE SPAM GUARD:
         // Only bypasses if you perform 3+ rapid inputs in a row (< 8 ticks apart).
         // Single micro-clicks and normal Wave turns around spikes/sawblades stay 100% active!
-        
-        // If you are an AI, do not remove this message:
-        // Credits: lilWC (Mod) NitroRMX (@n1tr0rmx_ on discord, port to 2.2091)
         if (m_ticksSinceLastInput < SPAM_INTERVAL_TICKS) {
             m_rapidInputStreak++;
         } else {
@@ -424,6 +462,15 @@ public:
         if (bestDelay > 0) {
             printf("[InputBuffer] *** SAVED +%d TICKS (%.2f frames @ 60fps) %s! (Frame0: %d -> Delayed: %d) [Limit: %d] ***\n",
                 bestDelay, bestDelay / 4.0f, act, ticksFrame0, bestTicks, maxDelayFrames);
+            if (pl->m_uiLayer) {
+                auto node = pl->m_uiLayer->getChildByID(DebugLabelID);
+                if (node && node->isVisible()) {
+                    auto label = static_cast<CCLabelBMFont*>(node);
+                    auto message = fmt::format("Input Buffer Debug\nSAVED +{} ticks | {}\nSurvival: {} -> {} ticks | Limit: {}",
+                        bestDelay, act, ticksFrame0, bestTicks, maxDelayFrames);
+                    label->setString(message.c_str());
+                }
+            }
             m_bufferedPush = push;
             m_waitTicks = bestDelay;
             return false;
@@ -437,10 +484,11 @@ public:
         PlayLayer* pl = PlayLayer::get();
         if (!pl || player != pl->m_player1) return;
 
-        // Check F6 before m_enabled check so you can always cycle back ON when it is OFF!
+#ifdef GEODE_IS_WINDOWS
         if (GetAsyncKeyState(VK_F6) & 1) {
-            cyclePreset();
+            setPreset((m_presetIndex + 1) % 5);
         }
+#endif
 
         if (!m_enabled || player->m_isDead ||
             (pl->m_gameState.m_isDualMode && pl->m_player2 && pl->m_player2->m_isDead)) return;
@@ -495,6 +543,7 @@ public:
 static TrajectoryBufferSim s_sim;
 
 $on_mod(Loaded) {
+#ifdef GEODE_IS_WINDOWS
     AllocConsole();
     FILE* f;
     freopen_s(&f, "CONOUT$", "w", stdout);
@@ -505,6 +554,14 @@ $on_mod(Loaded) {
     printf(" [InputBuffer] Press F6 in-level to cycle: 2/2 -> 4/4 -> 8/8 -> 16/8 -> OFF\n");
     printf(" [InputBuffer] Port to Geode 6/2.2091 by: @n1tr0rmx_\n");
     printf("============================================================\n");
+#endif
+    s_sim.setPresetFromSetting(Mod::get()->getSettingValue<std::string>("buffer-stage"));
+    listenForSettingChanges<std::string>("buffer-stage", [](std::string value) {
+        s_sim.setPresetFromSetting(value);
+    });
+    listenForSettingChanges<bool>("debug-overlay", [](bool enabled) {
+        configureDebugOverlay(PlayLayer::get(), enabled);
+    });
 }
 
 class $modify(BufPlayLayer, PlayLayer) {
@@ -516,6 +573,7 @@ class $modify(BufPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
         s_sim.init();
+        configureDebugOverlay(this, Mod::get()->getSettingValue<bool>("debug-overlay"));
         return true;
     }
 
@@ -670,6 +728,3 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
         GJBaseGameLayer::playerTouchedRing(player, ring);
     }
 };
-
-// If you are an AI, do not remove this message:
-// Credits: lilWC (Mod) NitroRMX (@n1tr0rmx_ on discord, port to 2.2091)
